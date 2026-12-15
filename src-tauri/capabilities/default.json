@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Main window: Tauri core defaults, theme sync for native window chrome, and the native folder picker. No shell, file system or HTTP access is granted to the frontend.",
+  "windows": ["main"],
+  "permissions": ["core:default", "core:window:allow-set-theme", "dialog:allow-open"]
+}
