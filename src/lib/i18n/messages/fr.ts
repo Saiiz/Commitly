@@ -1,0 +1,116 @@
+import type { MessageKey } from './en';
+
+export const fr: Record<MessageKey, string> = {
+  'app.tagline': 'Comprenez vos modifications. Commitez en toute confiance.',
+
+  'nav.label': 'Navigation principale',
+  'nav.repositories': 'Dépôts',
+  'nav.workspace': 'Modifications',
+  'nav.settings': 'Réglages',
+
+  'welcome.intro':
+    'Ouvrez un dépôt Git pour examiner ce qui a changé et rédiger un message de commit clair.',
+  'welcome.open': 'Ouvrir un dépôt',
+  'welcome.opening': 'Ouverture du dépôt',
+  'welcome.pickerTitle': 'Choisir un dépôt Git',
+  'welcome.stepsTitle': 'Comment ça marche',
+  'welcome.step1': 'Ouvrez un dépôt et examinez ses modifications',
+  'welcome.step2': 'Choisissez un message suggéré, ou écrivez le vôtre',
+  'welcome.step3': 'Confirmez le commit',
+  'welcome.recentTitle': 'Dépôts récents',
+  'welcome.recentOpen': 'Ouvrir {name}',
+  'welcome.recentRemove': 'Retirer {name} des dépôts récents',
+  'welcome.privacy':
+    'Commitly fonctionne entièrement sur cet ordinateur. Il ne commite et ne pousse jamais sans votre confirmation.',
+
+  'repo.branch': 'Branche',
+  'repo.location': 'Emplacement',
+  'repo.unborn': 'Aucun commit',
+  'repo.unbornHint':
+    'Ce dépôt n’a encore aucun commit. Votre premier commit créera la branche {branch}.',
+  'repo.detached': 'HEAD détachée',
+  'repo.detachedHint': 'HEAD pointe vers le commit {commit}, pas vers une branche.',
+  'repo.refresh': 'Actualiser le dépôt',
+  'repo.refreshed': 'Dépôt actualisé',
+
+  'workspace.changes': 'Modifications',
+  'workspace.diff': 'Diff',
+  'workspace.commit': 'Commit',
+  'workspace.pending.changesTitle': 'Les fichiers modifiés seront listés ici',
+  'workspace.pending.changesBody':
+    'La détection des fichiers modifiés, ajoutés, supprimés, renommés et non suivis est la prochaine phase de développement.',
+  'workspace.pending.diffTitle': 'Les diffs ligne par ligne apparaîtront ici',
+  'workspace.pending.diffBody':
+    'Le visualiseur de diff arrive avec la détection des modifications.',
+  'workspace.pending.commitTitle': 'Les messages de commit seront rédigés ici',
+  'workspace.pending.commitBody':
+    'Les suggestions et la création de commits arrivent dans les phases de développement suivantes.',
+
+  'settings.title': 'Réglages',
+  'settings.autosave': 'Les modifications sont enregistrées automatiquement.',
+  'settings.appearance': 'Apparence',
+  'settings.theme': 'Thème',
+  'settings.themeHint':
+    'Système suit la préférence claire ou sombre de votre système d’exploitation.',
+  'settings.theme.system': 'Système',
+  'settings.theme.light': 'Clair',
+  'settings.theme.dark': 'Sombre',
+  'settings.darkVariant': 'Thème sombre',
+  'settings.darkVariantHint': 'Utilisé dès que le thème sombre est actif.',
+  'settings.variant.anthracite': 'Anthracite',
+  'settings.variant.anthraciteHint': 'Graphite doux, par défaut',
+  'settings.variant.midnight': 'Midnight',
+  'settings.variant.midnightHint': 'Bleu profond pour le travail de nuit',
+  'settings.variant.oled': 'OLED',
+  'settings.variant.oledHint': 'Noir pur pour les écrans OLED',
+  'settings.language': 'Langue',
+  'settings.interfaceLanguage': 'Langue de l’interface',
+  'settings.commitLanguage': 'Langue des messages de commit',
+  'settings.commitLanguageHint':
+    'Les messages suggérés sont rédigés dans cette langue, quelle que soit celle de l’interface.',
+  'settings.commits': 'Messages de commit',
+  'settings.convention': 'Convention par défaut',
+  'settings.convention.conventional': 'Conventional Commits',
+  'settings.convention.simple': 'Simple',
+  'settings.conventionHint': 'Conventional Commits préfixe le sujet par un type et une portée.',
+  'settings.style': 'Style par défaut',
+  'settings.style.short': 'Court',
+  'settings.style.standard': 'Standard',
+  'settings.style.detailed': 'Détaillé',
+  'settings.styleHint':
+    'Court garde une seule ligne de sujet. Détaillé ajoute un corps qui liste chaque modification.',
+  'settings.preferencesNote':
+    'Ces valeurs par défaut s’appliquent lors de la génération des suggestions de commit.',
+  'settings.about': 'À propos',
+  'settings.version': 'Version',
+  'settings.engine': 'Moteur de messages',
+  'settings.engineValue':
+    'Règles locales. Aucun modèle d’IA n’est connecté et votre code ne quitte jamais cet ordinateur.',
+  'settings.license': 'Licence',
+  'settings.source': 'Code source',
+
+  'error.title': 'Impossible d’ouvrir ce dossier',
+  'error.details': 'Détails techniques',
+  'error.dismiss': 'Fermer',
+  'error.removeRecent': 'Retirer de la liste',
+  'error.invalid_path': 'Ce chemin est inutilisable. Choisissez un dossier de cet ordinateur.',
+  'error.path_not_found': 'Ce dossier n’existe plus. Il a peut-être été déplacé ou supprimé.',
+  'error.not_a_directory': 'Ce chemin est un fichier. Choisissez le dossier d’un dépôt Git.',
+  'error.not_a_repository':
+    'Ce dossier n’est pas un dépôt Git. Choisissez un dossier qui contient un répertoire .git, ou lancez d’abord git init dedans.',
+  'error.bare_repository':
+    'Ce dépôt est un dépôt nu (bare) : il n’a pas de fichiers de travail à commiter. Ouvrez plutôt un clone classique.',
+  'error.unsafe_repository':
+    'Git refuse d’ouvrir ce dossier car il appartient à un autre utilisateur. Si vous lui faites confiance, ajoutez-le à safe.directory dans votre configuration Git.',
+  'error.git_not_found':
+    'Git n’est pas installé ou n’est pas dans votre PATH. Installez Git, puis relancez Commitly.',
+  'error.git_timeout': 'Git a mis trop de temps à répondre. Réessayez.',
+  'error.git_failed': 'Git a renvoyé une erreur.',
+  'error.output_too_large': 'Git a renvoyé plus de données que Commitly ne peut en afficher.',
+  'error.io': 'Le système de fichiers a renvoyé une erreur.',
+  'error.internal': 'Une erreur interne s’est produite dans Commitly.',
+  'error.ipc_unavailable':
+    'Le moteur de bureau de Commitly n’est pas disponible. Lancez l’application avec npm run tauri dev.',
+
+  'shortcut.label': 'Raccourci : {keys}',
+};
