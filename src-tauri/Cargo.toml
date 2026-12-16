@@ -24,6 +24,19 @@ thiserror = "2"
 # Canonicalizes paths without Windows `\\?\` verbatim prefixes.
 dunce = "1"
 
+# Stops Git and every process it started (see src/git/process.rs).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_JobObjects",
+  "Win32_System_Threading",
+] }
+
 [dev-dependencies]
 tempfile = "3"
 

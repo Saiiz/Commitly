@@ -33,6 +33,89 @@ export interface RepositoryInfo {
   disabledFilters: string[];
 }
 
+/** How a file changed between two states (HEAD → index, or index → working tree). */
+export type ChangeType = 'added' | 'modified' | 'deleted' | 'renamed' | 'copied' | 'typeChanged';
+
+/** Which side changed or removed a conflicted file during a merge. */
+export type ConflictType =
+  | 'bothDeleted'
+  | 'addedByUs'
+  | 'deletedByThem'
+  | 'addedByThem'
+  | 'deletedByUs'
+  | 'bothAdded'
+  | 'bothModified';
+
+/** `untrackedDirectory`: a folder listed without its contents. */
+export type EntryKind = 'tracked' | 'conflicted' | 'untracked' | 'untrackedDirectory';
+
+export type FileType = 'file' | 'executable' | 'symlink' | 'submodule';
+
+export type LineStats = { kind: 'text'; added: number; deleted: number } | { kind: 'binary' };
+
+/**
+ * Git only compares the commit checked out in a submodule with the recorded
+ * one: the submodule's working tree is never read.
+ */
+export interface SubmoduleState {
+  commitChanged: boolean;
+  trackedChanges: boolean;
+  untrackedChanges: boolean;
+}
+
+export interface ChangeEntry {
+  /** Opaque and stable across reads. Never a path. */
+  id: string;
+  /**
+   * Path for display, relative to the repository root. Control, invisible and
+   * bidirectional characters, and bytes that are not UTF-8, are shown as
+   * escapes (`\n`, `\u{202E}`, `\xFF`); a backslash is shown as `\\`.
+   */
+  path: string;
+  originalPath: string | null;
+  hasEscapedCharacters: boolean;
+  kind: EntryKind;
+  /** Change between HEAD and the index. */
+  staged: ChangeType | null;
+  /** Change between the index and the working tree. */
+  unstaged: ChangeType | null;
+  conflict: ConflictType | null;
+  submodule: SubmoduleState | null;
+  fileType: FileType | null;
+  /** Similarity of a rename or copy, in percent. */
+  similarity: number | null;
+  stagedStats: LineStats | null;
+  unstagedStats: LineStats | null;
+}
+
+export interface BranchStatus {
+  /** `null` before the first commit. */
+  commit: string | null;
+  /** `null` when HEAD is detached. */
+  head: string | null;
+  upstream: string | null;
+  ahead: number | null;
+  behind: number | null;
+}
+
+export interface RepositoryStatus {
+  branch: BranchStatus;
+  /** Conflicts first, then other tracked files, then untracked ones. */
+  entries: ChangeEntry[];
+  /** Number of changes before the list was cut at its limit. */
+  totalEntries: number;
+  /** Untracked folders are listed without their contents. */
+  untrackedCollapsed: boolean;
+  /** `false` when line counts could not be computed. */
+  countsAvailable: boolean;
+}
+
+export interface StatusSnapshot {
+  /** The repository as revalidated for this read. */
+  repository: RepositoryInfo;
+  status: RepositoryStatus;
+}
+
 export const APP_ERROR_CODES = [
   'invalid_path',
   'path_not_found',
@@ -92,9 +175,14 @@ export function openRepository(path: string): Promise<Result<RepositoryInfo>> {
   return call<RepositoryInfo>('open_repository', { path });
 }
 
-/** Checks the open repository again. The backend knows which one it is. */
-export function refreshRepository(): Promise<Result<RepositoryInfo>> {
-  return call<RepositoryInfo>('refresh_repository');
+/**
+ * Checks the open repository again and reads its changes. Nothing in the
+ * repository is written, except what Git LFS may write under `.git/lfs/`
+ * (see the backend). The backend knows which repository is open: no path is
+ * sent.
+ */
+export function readStatus(): Promise<Result<StatusSnapshot>> {
+  return call<StatusSnapshot>('read_status');
 }
 
 /** Errors after which the backend has closed the repository. */

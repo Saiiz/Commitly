@@ -15,7 +15,7 @@ pub fn run() {
         .manage(session::SharedSession::default())
         .invoke_handler(tauri::generate_handler![
             commands::repository::open_repository,
-            commands::repository::refresh_repository,
+            commands::status::read_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Commitly");

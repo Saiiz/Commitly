@@ -12,6 +12,19 @@
 //! configuration file. When a setting cannot be overridden reliably, the
 //! repository is refused instead of being opened without protection.
 //!
+//! Git LFS, once registered as a trusted filter, reads the repository's own
+//! configuration as well. Two of its settings cannot be neutralized from the
+//! command line, so a repository that declares them for itself is refused:
+//! - `lfs.extension.<name>.*`: Git LFS runs the extension's command for every
+//!   file it cleans, that is on every `status` that has to read a file;
+//! - `lfs.storage`: Git LFS writes its objects there, anywhere on disk,
+//!   instead of under `.git/lfs`.
+//!
+//! Its other settings only matter for transfers, which Commitly never starts,
+//! or are harmless (`lfs.repositoryformatversion`, which Git LFS writes itself).
+//! The scan runs again on every revalidation, so a setting added after the
+//! repository was opened closes it before any other command runs.
+//!
 //! Other settings that run commands are handled elsewhere: `core.fsmonitor`,
 //! transports and credential helpers in the runner, external diff and textconv
 //! drivers by the diff commands (`--no-ext-diff --no-textconv`), pagers by
@@ -24,8 +37,10 @@ use std::path::Path;
 use super::runner::{classify_failure, Git};
 use crate::error::{AppError, AppResult};
 
-/// Keys that make Git run a command or allow a transport.
-const WATCHED_KEYS: &str = r"^(filter\..+\.(clean|smudge|process|required)|protocol\..+\.allow)$";
+/// Keys that make Git run a command or allow a transport, and every Git LFS
+/// key (sorted out by [`check_lfs_setting`]).
+const WATCHED_KEYS: &str =
+    r"^(filter\..+\.(clean|smudge|process|required)|protocol\..+\.allow|lfs\..+)$";
 
 /// Scopes written by the user (`system`, `global`) or by Commitly (`command`:
 /// inherited `GIT_CONFIG_*` variables never reach Git, see the runner).
@@ -90,6 +105,10 @@ impl ConfigGuard {
             if TRUSTED_SCOPES.contains(&entry.scope.as_str()) {
                 continue;
             }
+            if is_lfs_key(&entry.key) {
+                check_lfs_setting(&entry.key)?;
+                continue;
+            }
             let (section, name) = split_key(&entry.key)?;
             match section {
                 "filter" => filters.insert(checked_name("filter driver", name)?.to_owned()),
@@ -151,6 +170,31 @@ fn parse_entries(stdout: &[u8]) -> AppResult<Vec<ConfigEntry>> {
         });
     }
     Ok(entries)
+}
+
+fn is_lfs_key(key: &str) -> bool {
+    key.split_once('.')
+        .is_some_and(|(section, _)| section.eq_ignore_ascii_case("lfs"))
+}
+
+/// Refuses the Git LFS settings that a repository may not declare for itself.
+/// Git keeps the case of subsection names, so `lfs.Extension.x.clean` counts.
+fn check_lfs_setting(key: &str) -> AppResult<()> {
+    let lower = key.to_ascii_lowercase();
+    if lower.starts_with("lfs.extension.") {
+        Err(AppError::UnsafeConfiguration(format!(
+            "the repository declares the Git LFS extension setting {key:?}, which would \
+             make Git LFS run a command whenever it reads a file"
+        )))
+    } else if lower == "lfs.storage" {
+        Err(AppError::UnsafeConfiguration(
+            "the repository sets lfs.storage, which would make Git LFS write outside \
+             the repository's .git/lfs folder"
+                .into(),
+        ))
+    } else {
+        Ok(())
+    }
 }
 
 /// Splits `section.<name>.variable` into the section and the subsection name.
@@ -302,6 +346,50 @@ mod tests {
             let error = ConfigGuard::from_entries(&[entry("local", key)]).unwrap_err();
             assert_eq!(error.code(), "unsafe_configuration", "{key}");
         }
+    }
+
+    #[test]
+    fn refuses_git_lfs_extensions_and_storage_declared_by_the_repository() {
+        for scope in ["local", "worktree", "unknown"] {
+            for key in [
+                "lfs.extension.evil.clean",
+                "lfs.extension.evil.smudge",
+                "lfs.extension.evil.priority",
+                "lfs.extension.dotted.name.clean",
+                "lfs.EXTENSION.Evil.clean",
+                "lfs.storage",
+            ] {
+                let error = ConfigGuard::from_entries(&[
+                    entry(scope, "lfs.repositoryformatversion"),
+                    entry(scope, key),
+                ])
+                .unwrap_err();
+                assert_eq!(error.code(), "unsafe_configuration", "{scope} {key}");
+            }
+        }
+    }
+
+    #[test]
+    fn allows_other_git_lfs_settings() {
+        let guard = ConfigGuard::from_entries(&[
+            entry("local", "lfs.repositoryformatversion"),
+            entry("local", "lfs.url"),
+            entry("local", "lfs.fetchinclude"),
+            entry("worktree", "lfs.locksverify"),
+        ])
+        .unwrap();
+        assert!(guard.is_empty());
+    }
+
+    #[test]
+    fn trusts_git_lfs_settings_from_the_user() {
+        let guard = ConfigGuard::from_entries(&[
+            entry("global", "lfs.extension.tool.clean"),
+            entry("system", "lfs.storage"),
+            entry("command", "lfs.extension.tool.priority"),
+        ])
+        .unwrap();
+        assert!(guard.is_empty());
     }
 
     #[test]

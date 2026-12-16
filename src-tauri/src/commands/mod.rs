@@ -1,6 +1,7 @@
 //! Tauri commands: a thin layer that runs blocking Git work off the main thread.
 
 pub mod repository;
+pub mod status;
 
 use crate::error::{AppError, AppResult};
 

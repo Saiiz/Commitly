@@ -4,6 +4,8 @@
 //! Opening a repository is read-only: it runs `git --version`, `git rev-parse`,
 //! `git symbolic-ref` and `git config`, and checks which files exist in the Git
 //! directory. None of these commands reads file contents or writes anything.
+//! They are the only commands that run before the configuration guard exists
+//! (it is built from `git config`); every later command carries the guard.
 
 use std::fs;
 use std::io::{ErrorKind, Read};
@@ -60,19 +62,51 @@ pub enum RepositoryOperation {
 }
 
 /// A repository that passed every check, with what later commands need.
+///
+/// Only [`open_repository`] can build one (the fields are private), and
+/// [`OpenedRepository::git`] is the only way to run Git outside the `git`
+/// module: every such command carries the repository's guard.
 #[derive(Debug, Clone)]
 pub struct OpenedRepository {
-    pub root: PathBuf,
-    pub git_dir: PathBuf,
-    /// Overrides to apply to every command that reads file contents.
-    pub guard: ConfigGuard,
-    pub info: RepositoryInfo,
+    root: PathBuf,
+    git_dir: PathBuf,
+    guard: ConfigGuard,
+    info: RepositoryInfo,
+}
+
+impl OpenedRepository {
+    /// A Git command for this repository: run from its root, with the guard
+    /// (neutralized filters and transports) and every runner protection.
+    pub fn git(&self) -> Git {
+        Git::new(&self.root).guarded(&self.guard)
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn git_dir(&self) -> &Path {
+        &self.git_dir
+    }
+
+    /// Overrides applied to every command built by [`OpenedRepository::git`].
+    pub fn guard(&self) -> &ConfigGuard {
+        &self.guard
+    }
+
+    pub fn info(&self) -> &RepositoryInfo {
+        &self.info
+    }
+
+    pub fn into_info(self) -> RepositoryInfo {
+        self.info
+    }
 }
 
 /// Opens the repository containing `path`. Any directory inside a working tree
 /// resolves to the root of that working tree.
 pub fn open(path: &str) -> AppResult<RepositoryInfo> {
-    open_repository(path).map(|opened| opened.info)
+    open_repository(path).map(OpenedRepository::into_info)
 }
 
 /// Same as [`open`], keeping the Git directory and the configuration guard.
@@ -113,7 +147,7 @@ pub fn open_repository(path: &str) -> AppResult<OpenedRepository> {
         .to_owned();
 
     let info = RepositoryInfo {
-        head: read_head(&root)?,
+        head: read_head(&root, &guard)?,
         operations: read_operations(&git_dir),
         disabled_filters: guard.neutralized_filters().map(str::to_owned).collect(),
         root: root_text,
@@ -188,14 +222,16 @@ fn declared_git_dir(root: &Path) -> AppResult<Option<PathBuf>> {
     }))
 }
 
-fn read_head(root: &Path) -> AppResult<HeadState> {
+fn read_head(root: &Path, guard: &ConfigGuard) -> AppResult<HeadState> {
     let symbolic = Git::new(root)
+        .guarded(guard)
         .args(["symbolic-ref", "--quiet", "--short", "HEAD"])
         .output()?;
 
     if symbolic.success {
         let name = symbolic.stdout_trimmed()?;
         let has_commits = Git::new(root)
+            .guarded(guard)
             .args(["rev-parse", "--quiet", "--verify", "HEAD^{commit}"])
             .output()?
             .success;
@@ -211,6 +247,7 @@ fn read_head(root: &Path) -> AppResult<HeadState> {
         return Err(classify_failure(&symbolic.stderr));
     }
     let commit = Git::new(root)
+        .guarded(guard)
         .args(["rev-parse", "--short", "HEAD"])
         .run()?
         .stdout_trimmed()?;

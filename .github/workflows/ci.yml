@@ -53,6 +53,22 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev
+      # The Git LFS security tests (src-tauri/tests/git_lfs.rs) must run on
+      # every platform. The runner images ship Git LFS; install it if an image
+      # ever stops doing so, and stop here if it is still missing.
+      - name: Git LFS (required by the security tests)
+        shell: bash
+        run: |
+          if ! git lfs version; then
+            case "$RUNNER_OS" in
+              Linux) sudo apt-get install -y git-lfs ;;
+              macOS) brew install git-lfs ;;
+            esac
+          fi
+          if ! git lfs version; then
+            echo "::error::Git LFS is not available on this runner: the Git LFS security tests cannot run."
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
@@ -65,6 +81,9 @@ jobs:
       - name: Clippy
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
       - name: Tests (real temporary Git repositories)
+        env:
+          # Without Git LFS, its security tests fail instead of being skipped.
+          COMMITLY_REQUIRE_GIT_LFS: '1'
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
   bundle:

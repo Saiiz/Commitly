@@ -149,7 +149,7 @@ fn a_path_that_looks_like_an_option_is_just_a_path() {
 #[cfg(unix)]
 #[test]
 fn never_runs_a_malicious_fsmonitor_hook_from_repository_config() {
-    use commitly_lib::git::runner::Git;
+    use commitly_lib::session::RepositorySession;
 
     let repo = TempRepo::init("main");
     let marker = repo.root.parent().unwrap().join("fsmonitor-ran");
@@ -165,11 +165,10 @@ fn never_runs_a_malicious_fsmonitor_hook_from_repository_config() {
     assert!(marker.exists(), "control: plain git status runs the hook");
     std::fs::remove_file(&marker).unwrap();
 
-    open(repo.path_str()).unwrap();
-    Git::new(&repo.root)
-        .args(["status", "--porcelain=v2", "-z"])
-        .run()
-        .unwrap();
+    // The status read the interface uses: status plus both count commands.
+    let session = RepositorySession::new();
+    session.open(repo.path_str()).unwrap();
+    session.read_status().unwrap();
     assert!(
         !marker.exists(),
         "core.fsmonitor must never run through Commitly"

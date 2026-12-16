@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import errorSource from '../../src-tauri/src/error.rs?raw';
 
-import { APP_ERROR_CODES, closesRepository, toAppError } from './ipc';
+import { APP_ERROR_CODES, closesRepository, readStatus, toAppError } from './ipc';
 
 describe('APP_ERROR_CODES', () => {
   it('lists every code the backend can return', () => {
@@ -39,5 +39,13 @@ describe('closesRepository', () => {
     expect(closesRepository('no_repository_open')).toBe(true);
     expect(closesRepository('git_timeout')).toBe(false);
     expect(closesRepository('git_failed')).toBe(false);
+  });
+});
+
+describe('readStatus', () => {
+  it('reports that the desktop runtime is missing instead of throwing', async () => {
+    const result = await readStatus();
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe('ipc_unavailable');
   });
 });

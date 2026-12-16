@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { NavRail } from '@/components/layout/NavRail';
 import type { NavItem } from '@/components/layout/NavRail';
+import { useRepositoryStatus } from '@/features/changes/useRepositoryStatus';
 import { RepositoriesView } from '@/features/repository/RepositoriesView';
 import { useRepositorySession } from '@/features/repository/useRepositorySession';
 import { SettingsView } from '@/features/settings/SettingsView';
@@ -28,6 +29,7 @@ export function App({ store }: { store: KeyValueStore }) {
   const { repository } = session;
   // The workspace only exists once a repository is open.
   const currentView: View = view === 'workspace' && !repository ? 'repositories' : view;
+  const status = useRepositoryStatus(session, currentView === 'workspace');
 
   const openRepository = () => {
     void session.pickAndOpen(t('welcome.pickerTitle')).then((opened) => {
@@ -47,7 +49,7 @@ export function App({ store }: { store: KeyValueStore }) {
       setView('settings');
     },
     r: () => {
-      if (currentView === 'workspace') void session.refresh();
+      if (currentView === 'workspace') status.reload();
     },
   });
 
@@ -85,7 +87,12 @@ export function App({ store }: { store: KeyValueStore }) {
           />
         ) : null}
         {currentView === 'workspace' && repository ? (
-          <WorkspaceView repository={repository} session={session} homeDir={homeDir} />
+          <WorkspaceView
+            key={repository.root}
+            repository={repository}
+            status={status}
+            homeDir={homeDir}
+          />
         ) : null}
         {currentView === 'settings' ? <SettingsView /> : null}
       </main>

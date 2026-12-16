@@ -7,7 +7,6 @@
 mod common;
 
 use commitly_lib::git::repository::open_repository;
-use commitly_lib::git::runner::Git;
 use std::path::Path;
 
 use common::{file_url, marker_command, run_git, setup_command, TempRepo};
@@ -76,8 +75,8 @@ fn never_fetches_missing_objects_of_a_partial_clone() {
 
     // Opening the partial clone works; reading a missing object fails cleanly.
     let opened = open_repository(client.to_str().unwrap()).unwrap();
-    let error = Git::new(&opened.root)
-        .guarded(&opened.guard)
+    let error = opened
+        .git()
         .args(["cat-file", "-p", &blob_a])
         .run()
         .unwrap_err();
@@ -125,15 +124,11 @@ fn a_repository_cannot_reenable_transports_or_run_its_helpers() {
     // Every transport the repository allowed is refused again, on top of the
     // refusals the runner applies to all commands.
     assert_eq!(
-        opened.guard.neutralized_protocols().collect::<Vec<_>>(),
+        opened.guard().neutralized_protocols().collect::<Vec<_>>(),
         ["custom", "https", "ssh"]
     );
     for remote in ["over-ssh", "over-https", "over-custom"] {
-        let error = Git::new(&opened.root)
-            .guarded(&opened.guard)
-            .args(["ls-remote", remote])
-            .run()
-            .unwrap_err();
+        let error = opened.git().args(["ls-remote", remote]).run().unwrap_err();
         assert_eq!(error.code(), "network_blocked", "{remote}: {error}");
     }
     assert!(!ssh_marker.exists(), "core.sshCommand must never run");

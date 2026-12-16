@@ -8,7 +8,6 @@
 mod common;
 
 use commitly_lib::git::repository::open_repository;
-use commitly_lib::git::runner::Git;
 use common::{marker_command, TempRepo};
 
 #[test]
@@ -51,9 +50,9 @@ fn global_filters_run_and_repository_filters_do_not() {
     repo.write("a.txt", "two\n");
 
     let opened = open_repository(repo.path_str()).unwrap();
-    assert_eq!(opened.info.disabled_filters, ["evil"]);
-    Git::new(&opened.root)
-        .guarded(&opened.guard)
+    assert_eq!(opened.info().disabled_filters, ["evil"]);
+    opened
+        .git()
         .args([
             "diff",
             "--no-ext-diff",

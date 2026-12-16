@@ -129,8 +129,9 @@ pub fn file_url(path: &Path) -> String {
 }
 
 /// Every file under `root` (`.git` included) with its content (or link target)
-/// and its modification time. Two equal snapshots mean nothing was written,
-/// not even a rewrite with identical content.
+/// and its modification time, and every directory. Two equal snapshots mean
+/// nothing was written, not even a rewrite with identical content, and no
+/// file or directory was created or removed. Symbolic links are not followed.
 pub fn snapshot(root: &Path) -> BTreeMap<PathBuf, (Vec<u8>, Option<SystemTime>)> {
     let mut files = BTreeMap::new();
     let mut pending = vec![root.to_path_buf()];
@@ -140,6 +141,9 @@ pub fn snapshot(root: &Path) -> BTreeMap<PathBuf, (Vec<u8>, Option<SystemTime>)>
             let metadata = std::fs::symlink_metadata(&path).unwrap();
             let modified = metadata.modified().ok();
             if metadata.is_dir() {
+                // Presence only: a directory's own time changes whenever an
+                // entry is added or removed, which the file list shows anyway.
+                files.insert(path.clone(), (Vec::new(), None));
                 pending.push(path);
             } else if metadata.is_symlink() {
                 let target = std::fs::read_link(&path).unwrap();

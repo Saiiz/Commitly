@@ -1,10 +1,13 @@
-import { FileDiff, Files, GitMerge, PenLine, ShieldCheck } from 'lucide-react';
+import { GitMerge, PenLine, ShieldCheck } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 
-import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { InlineAlert } from '@/components/ui/InlineAlert';
 import { Pane } from '@/components/ui/Pane';
-import type { RepositorySession } from '@/features/repository/useRepositorySession';
+import { ChangesExplorer } from '@/features/changes/ChangesExplorer';
+import { SelectedChange } from '@/features/changes/SelectedChange';
+import { buildSections, resolveSelection, selectionOf } from '@/features/changes/status';
+import type { Selection } from '@/features/changes/status';
+import type { RepositoryStatusState } from '@/features/changes/useRepositoryStatus';
 import { useI18n } from '@/lib/i18n/I18nProvider';
 import type { RepositoryInfo } from '@/lib/ipc';
 
@@ -12,7 +15,7 @@ import { RepoBar } from './RepoBar';
 
 interface WorkspaceViewProps {
   repository: RepositoryInfo;
-  session: RepositorySession;
+  status: RepositoryStatusState;
   homeDir: string | null;
 }
 
@@ -20,55 +23,61 @@ interface WorkspaceViewProps {
  * Workbench layout: changes | diff | commit side by side on wide windows;
  * the commit pane moves under the diff when the window is narrower.
  */
-export function WorkspaceView({ repository, session, homeDir }: WorkspaceViewProps) {
-  const { t } = useI18n();
-  const refreshFailure = session.failure?.action === 'refresh' ? session.failure : null;
+export function WorkspaceView({ repository, status, homeDir }: WorkspaceViewProps) {
+  const { t, locale } = useI18n();
   const head = repository.head;
+  const entries = status.status?.entries;
+  const sections = useMemo(() => buildSections(entries ?? []), [entries]);
+  const rows = useMemo(() => sections.flatMap((section) => section.rows), [sections]);
+  // The selection survives reads: it follows the file, not its position.
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const selected = resolveSelection(selection, rows);
+  const detailsHeading = useRef<HTMLHeadingElement>(null);
+  const total = status.status?.totalEntries;
 
   return (
     <div className="flex h-full min-w-0 flex-col">
       <RepoBar
         repository={repository}
+        branch={status.status?.branch ?? null}
         homeDir={homeDir}
-        refreshing={session.pending === 'refresh'}
-        onRefresh={() => void session.refresh()}
+        refreshing={status.loading}
+        onRefresh={status.reload}
       />
-
-      {refreshFailure ? (
-        <div className="border-b border-line bg-surface px-5 py-3">
-          <InlineAlert
-            title={t('error.title')}
-            description={t(`error.${refreshFailure.error.code}`)}
-            details={refreshFailure.error.message}
-            detailsLabel={t('error.details')}
-            actions={
-              <Button size="sm" onClick={session.dismissFailure}>
-                {t('error.dismiss')}
-              </Button>
-            }
-          />
-        </div>
-      ) : null}
 
       <RepositoryNotices repository={repository} />
 
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(240px,300px)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_minmax(0,40%)] workbench:grid-cols-[minmax(240px,300px)_minmax(0,1fr)_minmax(300px,380px)] workbench:grid-rows-1">
         <Pane
           title={t('workspace.changes')}
+          meta={
+            total ? (
+              <span className="ml-auto font-mono text-xs text-fg-faint">
+                <span aria-hidden="true">{new Intl.NumberFormat(locale).format(total)}</span>
+                <span className="sr-only">{t('changes.count', { count: total })}</span>
+              </span>
+            ) : null
+          }
           className="row-span-2 border-r border-line bg-surface workbench:row-span-1"
         >
-          <EmptyState
-            icon={<Files className="size-4" />}
-            title={t('workspace.pending.changesTitle')}
-            description={t('workspace.pending.changesBody')}
+          <ChangesExplorer
+            head={head}
+            state={status}
+            sections={sections}
+            rows={rows}
+            selected={selected}
+            onSelect={(row) => {
+              setSelection(selectionOf(row));
+            }}
+            onOpen={() => detailsHeading.current?.focus()}
           />
         </Pane>
 
         <Pane title={t('workspace.diff')} className="bg-canvas">
-          <EmptyState
-            icon={<FileDiff className="size-4" />}
-            title={t('workspace.pending.diffTitle')}
-            description={t('workspace.pending.diffBody')}
+          <SelectedChange
+            row={selected}
+            countsAvailable={status.status?.countsAvailable ?? true}
+            headingRef={detailsHeading}
           />
         </Pane>
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { closesRepository, openRepository, pickDirectory, refreshRepository } from '@/lib/ipc';
+import { openRepository, pickDirectory } from '@/lib/ipc';
 import type { AppError, RepositoryInfo, Result } from '@/lib/ipc';
 import type { KeyValueStore } from '@/lib/storage';
 
@@ -12,11 +12,14 @@ import {
 } from './recent';
 import type { RecentRepository } from './recent';
 
-export type PendingAction = 'pick' | 'open' | 'refresh';
+export type PendingAction = 'pick' | 'open';
 
 export interface SessionFailure {
-  /** What the user tried to do, so the error can be shown in the right place. */
-  action: PendingAction;
+  /**
+   * What failed, so the error can be shown in the right place. `refresh`: the
+   * backend closed the repository while reading it again.
+   */
+  action: PendingAction | 'refresh';
   error: AppError;
   /** Path that failed to open, when known (used to offer "Remove from list"). */
   path: string | null;
@@ -29,7 +32,10 @@ export interface RepositorySession {
   failure: SessionFailure | null;
   pickAndOpen: (dialogTitle: string) => Promise<boolean>;
   open: (path: string) => Promise<boolean>;
-  refresh: () => Promise<boolean>;
+  /** Takes the repository as revalidated by a later read (same root only). */
+  update: (info: RepositoryInfo) => void;
+  /** The backend closed the repository after `error`. */
+  close: (root: string, error: AppError) => void;
   removeRecent: (path: string) => void;
   dismissFailure: () => void;
 }
@@ -59,9 +65,7 @@ export function useRepositorySession(store: KeyValueStore): RepositorySession {
       if (id !== requestId.current) return false;
       setPending(null);
       if (!result.ok) {
-        // A failed open keeps the current repository; a failed refresh may
-        // mean the backend closed it (deleted, moved or now unsafe).
-        if (action === 'refresh' && closesRepository(result.error.code)) setRepository(null);
+        // A failed open keeps the current repository.
         setFailure({ action, error: result.error, path });
         return false;
       }
@@ -80,11 +84,16 @@ export function useRepositorySession(store: KeyValueStore): RepositorySession {
     [load],
   );
 
-  const refresh = useCallback(
-    () =>
-      repository ? load('refresh', repository.root, refreshRepository) : Promise.resolve(false),
-    [load, repository],
-  );
+  const update = useCallback((info: RepositoryInfo) => {
+    setRepository((current) => (current?.root === info.root ? info : current));
+  }, []);
+
+  // Callers pass results for the current repository only (stale ones are
+  // dropped before), so the failure always describes the closed repository.
+  const close = useCallback((root: string, error: AppError) => {
+    setRepository((current) => (current?.root === root ? null : current));
+    setFailure({ action: 'refresh', error, path: root });
+  }, []);
 
   const pickAndOpen = useCallback(
     async (dialogTitle: string) => {
@@ -116,7 +125,8 @@ export function useRepositorySession(store: KeyValueStore): RepositorySession {
     failure,
     pickAndOpen,
     open,
-    refresh,
+    update,
+    close,
     removeRecent,
     dismissFailure,
   };

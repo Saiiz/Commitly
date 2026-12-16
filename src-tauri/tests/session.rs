@@ -15,18 +15,27 @@ fn committed_repo() -> TempRepo {
 }
 
 fn current_root(session: &RepositorySession) -> String {
-    session.current().unwrap().root.to_str().unwrap().to_owned()
+    session
+        .current()
+        .unwrap()
+        .root()
+        .to_str()
+        .unwrap()
+        .to_owned()
 }
 
 #[test]
-fn refresh_without_an_open_repository_is_refused() {
+fn revalidating_without_an_open_repository_is_refused() {
     let session = RepositorySession::new();
-    assert_eq!(session.refresh().unwrap_err().code(), "no_repository_open");
+    assert_eq!(
+        session.revalidate().unwrap_err().code(),
+        "no_repository_open"
+    );
     assert_eq!(session.current().unwrap_err().code(), "no_repository_open");
 }
 
 #[test]
-fn refresh_reads_the_repository_again() {
+fn revalidating_reads_the_repository_again() {
     let repo = TempRepo::init("main");
     let session = RepositorySession::new();
     let info = session.open(repo.path_str()).unwrap();
@@ -39,7 +48,7 @@ fn refresh_reads_the_repository_again() {
 
     repo.write("a.txt", "1\n");
     repo.commit_all("init");
-    let info = session.refresh().unwrap();
+    let info = session.revalidate().unwrap().into_info();
     assert_eq!(
         info.head,
         HeadState::Branch {
@@ -57,7 +66,10 @@ fn opening_from_a_subfolder_keeps_the_root() {
         .open(repo.root.join("src").join("deep").to_str().unwrap())
         .unwrap();
     assert_eq!(current_root(&session), repo.path_str());
-    assert_eq!(session.refresh().unwrap().root, repo.path_str());
+    assert_eq!(
+        session.revalidate().unwrap().into_info().root,
+        repo.path_str()
+    );
 }
 
 #[test]
@@ -92,7 +104,10 @@ fn opening_another_repository_replaces_the_current_one() {
     session.open(first.path_str()).unwrap();
     session.open(second.path_str()).unwrap();
     assert_eq!(current_root(&session), second.path_str());
-    assert_eq!(session.refresh().unwrap().root, second.path_str());
+    assert_eq!(
+        session.revalidate().unwrap().into_info().root,
+        second.path_str()
+    );
 }
 
 #[test]
@@ -103,7 +118,7 @@ fn a_deleted_repository_is_closed() {
 
     std::fs::remove_dir_all(&repo.root).unwrap();
     assert_eq!(
-        session.refresh().unwrap_err().code(),
+        session.revalidate().unwrap_err().code(),
         "repository_unavailable"
     );
     assert_eq!(session.current().unwrap_err().code(), "no_repository_open");
@@ -111,7 +126,7 @@ fn a_deleted_repository_is_closed() {
 
 #[test]
 fn a_folder_that_falls_back_to_a_parent_repository_is_closed() {
-    // Refresh must never silently move from the opened repository to the
+    // Revalidation must never silently move from the opened repository to the
     // repository that contains it.
     let parent = committed_repo();
     let child = parent.root.join("child");
@@ -122,7 +137,7 @@ fn a_folder_that_falls_back_to_a_parent_repository_is_closed() {
 
     std::fs::remove_dir_all(child.join(".git")).unwrap();
     assert_eq!(
-        session.refresh().unwrap_err().code(),
+        session.revalidate().unwrap_err().code(),
         "repository_unavailable"
     );
     assert_eq!(session.current().unwrap_err().code(), "no_repository_open");
@@ -138,7 +153,7 @@ fn a_repository_whose_worktree_moves_outside_is_closed() {
     std::fs::create_dir_all(&outside).unwrap();
     repo.git(&["config", "core.worktree", outside.to_str().unwrap()]);
     assert_eq!(
-        session.refresh().unwrap_err().code(),
+        session.revalidate().unwrap_err().code(),
         "worktree_outside_repository"
     );
     assert_eq!(session.current().unwrap_err().code(), "no_repository_open");
@@ -152,7 +167,7 @@ fn a_repository_that_gains_an_unsafe_filter_is_closed() {
 
     repo.git(&["config", "filter.a=b.clean", "anything"]);
     assert_eq!(
-        session.refresh().unwrap_err().code(),
+        session.revalidate().unwrap_err().code(),
         "unsafe_configuration"
     );
     assert_eq!(session.current().unwrap_err().code(), "no_repository_open");
@@ -168,19 +183,19 @@ fn the_current_repository_carries_its_configuration_guard() {
 
     let current = session.current().unwrap();
     assert_eq!(
-        current.guard.neutralized_filters().collect::<Vec<_>>(),
+        current.guard().neutralized_filters().collect::<Vec<_>>(),
         ["evil"]
     );
 
-    // A filter added later is picked up by refresh.
+    // A filter added later is picked up by the next revalidation.
     repo.git(&["config", "filter.other.smudge", "anything"]);
     assert_eq!(
-        session.refresh().unwrap().disabled_filters,
+        session.revalidate().unwrap().into_info().disabled_filters,
         ["evil", "other"]
     );
     let current = session.current().unwrap();
     assert_eq!(
-        current.guard.neutralized_filters().collect::<Vec<_>>(),
+        current.guard().neutralized_filters().collect::<Vec<_>>(),
         ["evil", "other"]
     );
 }

@@ -6,7 +6,6 @@
 mod common;
 
 use commitly_lib::git::repository::{open_repository, OpenedRepository};
-use commitly_lib::git::runner::Git;
 use common::{marker_command, snapshot, TempRepo};
 
 /// A repository whose `.txt` files go through a `clean` filter that writes a
@@ -22,16 +21,16 @@ fn repo_with_filter(define: impl FnOnce(&TempRepo, &str)) -> (TempRepo, std::pat
 }
 
 fn guarded_status(opened: &OpenedRepository) {
-    Git::new(&opened.root)
-        .guarded(&opened.guard)
+    opened
+        .git()
         .args(["status", "--porcelain=v2", "-z", "--untracked-files=all"])
         .run()
         .unwrap();
 }
 
 fn guarded_diff(opened: &OpenedRepository) {
-    Git::new(&opened.root)
-        .guarded(&opened.guard)
+    opened
+        .git()
         .args(["diff", "--no-ext-diff", "--no-textconv", "--", "a.txt"])
         .run()
         .unwrap();
@@ -61,7 +60,7 @@ fn clean_filter_never_runs_on_status() {
     assert_ran(&marker, "plain git status runs the clean filter");
 
     let opened = open_repository(repo.path_str()).unwrap();
-    assert_eq!(opened.info.disabled_filters, ["evil"]);
+    assert_eq!(opened.info().disabled_filters, ["evil"]);
     guarded_status(&opened);
     assert_never_ran(&marker);
 }
@@ -131,7 +130,7 @@ fn filters_from_included_files_are_disabled() {
     );
 
     let opened = open_repository(repo.path_str()).unwrap();
-    assert_eq!(opened.info.disabled_filters, ["evil"]);
+    assert_eq!(opened.info().disabled_filters, ["evil"]);
     guarded_diff(&opened);
     assert_never_ran(&marker);
 }
@@ -164,7 +163,7 @@ fn driver_names_with_dots_and_capitals_are_disabled() {
     assert_ran(&marker, "plain git diff runs the dotted driver");
 
     let opened = open_repository(repo.path_str()).unwrap();
-    assert_eq!(opened.info.disabled_filters, ["My.Driver"]);
+    assert_eq!(opened.info().disabled_filters, ["My.Driver"]);
     guarded_diff(&opened);
     assert_never_ran(&marker);
 }
@@ -182,8 +181,8 @@ fn refuses_a_driver_name_that_cannot_be_disabled() {
 fn a_repository_without_filters_needs_no_override() {
     let repo = TempRepo::init("main");
     let opened = open_repository(repo.path_str()).unwrap();
-    assert!(opened.guard.is_empty());
-    assert!(opened.info.disabled_filters.is_empty());
+    assert!(opened.guard().is_empty());
+    assert!(opened.info().disabled_filters.is_empty());
 }
 
 #[test]
@@ -202,8 +201,8 @@ fn opening_and_reading_never_write_to_the_repository() {
     let opened = open_repository(repo.path_str()).unwrap();
     guarded_status(&opened);
     guarded_diff(&opened);
-    Git::new(&opened.root)
-        .guarded(&opened.guard)
+    opened
+        .git()
         .args(["diff", "--cached", "--no-ext-diff", "--no-textconv"])
         .run()
         .unwrap();
