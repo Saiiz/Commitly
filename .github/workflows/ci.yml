@@ -84,7 +84,9 @@ jobs:
         env:
           # Without Git LFS, its security tests fail instead of being skipped.
           COMMITLY_REQUIRE_GIT_LFS: '1'
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        # Run every test binary even after a failure, so that one run
+        # reports all failing tests (the job still fails).
+        run: cargo test --manifest-path src-tauri/Cargo.toml --no-fail-fast
 
   bundle:
     name: Bundle (${{ matrix.os }})
