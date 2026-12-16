@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Commitly app icon: a branch line with one past commit and the next commit to make. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26272e"/>
+      <stop offset="1" stop-color="#16171b"/>
+    </linearGradient>
+    <clipPath id="tile-clip">
+      <rect x="64" y="64" width="896" height="896" rx="208"/>
+    </clipPath>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="208" fill="url(#tile)"/>
+  <g clip-path="url(#tile-clip)">
+    <line x1="512" y1="0" x2="512" y2="440" stroke="#45454f" stroke-width="40"/>
+    <circle cx="512" cy="286" r="50" fill="#6e6d7e"/>
+    <circle cx="512" cy="598" r="152" fill="#1b1c21" stroke="#8f7cff" stroke-width="60"/>
+  </g>
+  <rect x="64.5" y="64.5" width="895" height="895" rx="207.5" fill="none" stroke="#ffffff" stroke-opacity="0.07"/>
+</svg>
