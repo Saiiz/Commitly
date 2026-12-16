@@ -32,6 +32,16 @@ export const fr: Record<MessageKey, string> = {
   'repo.detachedHint': 'HEAD pointe vers le commit {commit}, pas vers une branche.',
   'repo.refresh': 'Actualiser le dépôt',
   'repo.refreshed': 'Dépôt actualisé',
+  'repo.operation.merge': 'Une fusion (merge) est en cours.',
+  'repo.operation.rebase': 'Un rebase est en cours.',
+  'repo.operation.applyMailbox': 'Des patchs sont en cours d’application (git am).',
+  'repo.operation.cherryPick': 'Un cherry-pick est en cours.',
+  'repo.operation.revert': 'Un revert est en cours.',
+  'repo.operation.bisect': 'Une bissection (bisect) est en cours.',
+  'repo.operationHint':
+    'Commitly ne fait que lire ce dépôt. Terminez ou annulez l’opération avec Git.',
+  'repo.filtersDisabled':
+    'Par sécurité, Commitly n’exécute pas les filtres définis dans la configuration propre à ce dépôt ({filters}). Les fichiers qui les utilisent peuvent apparaître comme modifiés.',
 
   'workspace.changes': 'Modifications',
   'workspace.diff': 'Diff',
@@ -92,6 +102,7 @@ export const fr: Record<MessageKey, string> = {
   'error.title': 'Impossible d’ouvrir ce dossier',
   'error.details': 'Détails techniques',
   'error.dismiss': 'Fermer',
+  'error.closedTitle': 'Ce dépôt a été fermé',
   'error.removeRecent': 'Retirer de la liste',
   'error.invalid_path': 'Ce chemin est inutilisable. Choisissez un dossier de cet ordinateur.',
   'error.path_not_found': 'Ce dossier n’existe plus. Il a peut-être été déplacé ou supprimé.',
@@ -102,11 +113,22 @@ export const fr: Record<MessageKey, string> = {
     'Ce dépôt est un dépôt nu (bare) : il n’a pas de fichiers de travail à commiter. Ouvrez plutôt un clone classique.',
   'error.unsafe_repository':
     'Git refuse d’ouvrir ce dossier car il appartient à un autre utilisateur. Si vous lui faites confiance, ajoutez-le à safe.directory dans votre configuration Git.',
+  'error.worktree_outside_repository':
+    'La configuration de ce dépôt place ses fichiers de travail hors de son dossier (core.worktree). Commitly ne l’ouvre pas, afin de ne lire aucun fichier extérieur au dépôt.',
+  'error.unsafe_configuration':
+    'La configuration de ce dépôt déclare un filtre ou un protocole que Commitly ne peut pas désactiver sans risque. Vérifiez les sections filter et protocol de .git/config.',
   'error.git_not_found':
     'Git n’est pas installé ou n’est pas dans votre PATH. Installez Git, puis relancez Commitly.',
+  'error.git_version_unsupported':
+    'Commitly nécessite Git 2.26 ou une version plus récente. Mettez Git à jour, puis relancez Commitly.',
   'error.git_timeout': 'Git a mis trop de temps à répondre. Réessayez.',
   'error.git_failed': 'Git a renvoyé une erreur.',
   'error.output_too_large': 'Git a renvoyé plus de données que Commitly ne peut en afficher.',
+  'error.network_blocked':
+    'Git avait besoin de télécharger des données depuis un dépôt distant. Commitly ne se connecte jamais au réseau pour lire un dépôt.',
+  'error.repository_unavailable':
+    'Ce dépôt n’est plus disponible. Il a peut-être été déplacé ou supprimé, ou n’est plus un dépôt Git.',
+  'error.no_repository_open': 'Aucun dépôt n’est ouvert. Ouvrez d’abord un dépôt.',
   'error.io': 'Le système de fichiers a renvoyé une erreur.',
   'error.internal': 'Une erreur interne s’est produite dans Commitly.',
   'error.ipc_unavailable':

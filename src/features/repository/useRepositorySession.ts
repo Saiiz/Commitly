@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { openRepository, pickDirectory } from '@/lib/ipc';
-import type { AppError, RepositoryInfo } from '@/lib/ipc';
+import { closesRepository, openRepository, pickDirectory, refreshRepository } from '@/lib/ipc';
+import type { AppError, RepositoryInfo, Result } from '@/lib/ipc';
 import type { KeyValueStore } from '@/lib/storage';
 
 import {
@@ -46,29 +46,43 @@ export function useRepositorySession(store: KeyValueStore): RepositorySession {
     saveRecentRepositories(store, recent);
   }, [store, recent]);
 
-  const load = useCallback(async (path: string, action: PendingAction): Promise<boolean> => {
-    const id = ++requestId.current;
-    setPending(action);
-    setFailure(null);
-    const result = await openRepository(path);
-    if (id !== requestId.current) return false;
-    setPending(null);
-    if (!result.ok) {
-      setFailure({ action, error: result.error, path });
-      return false;
-    }
-    const info = result.value;
-    setRepository(info);
-    setRecent((list) =>
-      addRecentRepository(list, { path: info.root, name: info.name, lastOpenedAt: Date.now() }),
-    );
-    return true;
-  }, []);
+  const load = useCallback(
+    async (
+      action: PendingAction,
+      path: string,
+      request: () => Promise<Result<RepositoryInfo>>,
+    ): Promise<boolean> => {
+      const id = ++requestId.current;
+      setPending(action);
+      setFailure(null);
+      const result = await request();
+      if (id !== requestId.current) return false;
+      setPending(null);
+      if (!result.ok) {
+        // A failed open keeps the current repository; a failed refresh may
+        // mean the backend closed it (deleted, moved or now unsafe).
+        if (action === 'refresh' && closesRepository(result.error.code)) setRepository(null);
+        setFailure({ action, error: result.error, path });
+        return false;
+      }
+      const info = result.value;
+      setRepository(info);
+      setRecent((list) =>
+        addRecentRepository(list, { path: info.root, name: info.name, lastOpenedAt: Date.now() }),
+      );
+      return true;
+    },
+    [],
+  );
 
-  const open = useCallback((path: string) => load(path, 'open'), [load]);
+  const open = useCallback(
+    (path: string) => load('open', path, () => openRepository(path)),
+    [load],
+  );
 
   const refresh = useCallback(
-    () => (repository ? load(repository.root, 'refresh') : Promise.resolve(false)),
+    () =>
+      repository ? load('refresh', repository.root, refreshRepository) : Promise.resolve(false),
     [load, repository],
   );
 
@@ -81,9 +95,9 @@ export function useRepositorySession(store: KeyValueStore): RepositorySession {
         setFailure({ action: 'pick', error: picked.error, path: null });
         return false;
       }
-      return picked.value === null ? false : load(picked.value, 'open');
+      return picked.value === null ? false : open(picked.value);
     },
-    [load],
+    [open],
   );
 
   const removeRecent = useCallback((path: string) => {

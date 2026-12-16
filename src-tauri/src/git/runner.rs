@@ -12,6 +12,12 @@
 //!   `:(exclude)*` is a file name, not a pattern.
 //! - `core.fsmonitor`, which can execute a program on read-only commands, is
 //!   disabled. Diff commands must also pass `--no-ext-diff --no-textconv`.
+//! - Network access is disabled: every transport is refused before Git
+//!   connects, promisor remotes are never fetched lazily, and credential
+//!   helpers are cleared. A repository's own configuration cannot re-enable a
+//!   transport because command-line settings take precedence.
+//! - Filter drivers and transports declared by the repository itself are
+//!   neutralized through [`Git::guarded`] (see `config_guard`).
 //! - Each call has a timeout and a cap on the size of its output.
 
 use std::ffi::{OsStr, OsString};
@@ -22,6 +28,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use super::config_guard::ConfigGuard;
 use crate::error::{AppError, AppResult};
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -38,6 +45,26 @@ const GLOBAL_ARGS: &[&str] = &[
     "color.ui=false",
     "-c",
     "core.fsmonitor=false",
+    // No transport is allowed. The per-protocol keys are set as well because
+    // `protocol.<name>.allow` takes precedence over `protocol.allow`, and a
+    // repository could otherwise re-enable one of them in its own config.
+    "-c",
+    "protocol.allow=never",
+    "-c",
+    "protocol.file.allow=never",
+    "-c",
+    "protocol.git.allow=never",
+    "-c",
+    "protocol.ssh.allow=never",
+    "-c",
+    "protocol.http.allow=never",
+    "-c",
+    "protocol.https.allow=never",
+    "-c",
+    "protocol.ext.allow=never",
+    // An empty value resets the list of credential helpers.
+    "-c",
+    "credential.helper=",
 ];
 
 /// Inherited `GIT_*` variables that are kept: author and committer identity,
@@ -78,6 +105,8 @@ impl GitOutput {
 #[derive(Debug)]
 pub struct Git {
     cwd: PathBuf,
+    /// `-c key=value` pairs that neutralize settings declared by the repository.
+    overrides: Vec<OsString>,
     args: Vec<OsString>,
     stdin: Option<Vec<u8>>,
     timeout: Duration,
@@ -89,12 +118,21 @@ impl Git {
     pub fn new(cwd: impl Into<PathBuf>) -> Self {
         Self {
             cwd: cwd.into(),
+            overrides: Vec::new(),
             args: Vec::new(),
             stdin: None,
             timeout: DEFAULT_TIMEOUT,
             max_stdout: DEFAULT_MAX_STDOUT,
             c_locale: true,
         }
+    }
+
+    /// Applies the neutralizations computed for this repository. Required for
+    /// every command that can read or write file contents (status, diff, add…),
+    /// because those commands run filter drivers.
+    pub fn guarded(mut self, guard: &ConfigGuard) -> Self {
+        self.overrides.extend(guard.args().iter().cloned());
+        self
     }
 
     pub fn arg(mut self, arg: impl AsRef<OsStr>) -> Self {
@@ -209,6 +247,7 @@ impl Git {
         command
             .current_dir(&self.cwd)
             .args(GLOBAL_ARGS)
+            .args(&self.overrides)
             .args(&self.args)
             .stdin(if self.stdin.is_some() {
                 Stdio::piped()
@@ -227,7 +266,12 @@ impl Git {
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_OPTIONAL_LOCKS", "0")
             .env("GIT_LITERAL_PATHSPECS", "1")
-            .env("GCM_INTERACTIVE", "never");
+            .env("GCM_INTERACTIVE", "never")
+            // Never download missing objects of a partial clone (Git ≥ 2.44;
+            // older versions are covered by the transport settings above).
+            .env("GIT_NO_LAZY_FETCH", "1")
+            // Transports with a "user" policy are refused as well.
+            .env("GIT_PROTOCOL_FROM_USER", "0");
         if self.c_locale {
             command.env("LC_ALL", "C");
         }
@@ -252,6 +296,10 @@ pub fn classify_failure(stderr: &str) -> AppError {
     } else if lower.contains("not a git repository") || lower.contains("must be run in a work tree")
     {
         AppError::NotARepository(message.to_owned())
+    } else if lower.contains("promisor remote")
+        || (lower.contains("transport '") && lower.contains("' not allowed"))
+    {
+        AppError::NetworkBlocked(message.to_owned())
     } else {
         AppError::GitFailed(message.to_owned())
     }
@@ -470,6 +518,49 @@ mod tests {
             .code(),
             "not_a_repository"
         );
+        assert_eq!(
+            classify_failure("fatal: could not fetch 5626abf from promisor remote").code(),
+            "network_blocked"
+        );
+        assert_eq!(
+            classify_failure("fatal: transport 'https' not allowed").code(),
+            "network_blocked"
+        );
         assert_eq!(classify_failure("error: boom").code(), "git_failed");
+    }
+
+    #[test]
+    fn refuses_every_transport_before_connecting() {
+        // Port 9 (discard) on the loopback interface: even if the protection
+        // failed, the attempt would stay on this machine.
+        let dir = temp_dir();
+        for url in [
+            "https://127.0.0.1:9/repo.git",
+            "http://127.0.0.1:9/repo.git",
+            "ssh://127.0.0.1:9/repo.git",
+            "git://127.0.0.1:9/repo.git",
+            "file:///nonexistent/repo.git",
+            "ext::git-remote-never",
+        ] {
+            let error = Git::new(dir.path())
+                .args(["ls-remote", url])
+                .timeout(Duration::from_secs(10))
+                .run()
+                .unwrap_err();
+            assert_eq!(error.code(), "network_blocked", "{url}: {error}");
+        }
+    }
+
+    #[test]
+    fn clears_credential_helpers() {
+        let dir = temp_dir();
+        let output = Git::new(dir.path())
+            .args(["config", "--get-all", "credential.helper"])
+            .output()
+            .unwrap();
+        // Command-line values come last: the final empty value resets the list,
+        // whatever helpers the machine's own configuration declares.
+        let values = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(values.lines().last(), Some(""), "{values:?}");
     }
 }

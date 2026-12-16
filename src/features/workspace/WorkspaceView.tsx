@@ -1,4 +1,4 @@
-import { FileDiff, Files, PenLine } from 'lucide-react';
+import { FileDiff, Files, GitMerge, PenLine, ShieldCheck } from 'lucide-react';
 
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -50,6 +50,8 @@ export function WorkspaceView({ repository, session, homeDir }: WorkspaceViewPro
         </div>
       ) : null}
 
+      <RepositoryNotices repository={repository} />
+
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(240px,300px)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_minmax(0,40%)] workbench:grid-cols-[minmax(240px,300px)_minmax(0,1fr)_minmax(300px,380px)] workbench:grid-rows-1">
         <Pane
           title={t('workspace.changes')}
@@ -91,6 +93,38 @@ export function WorkspaceView({ repository, session, homeDir }: WorkspaceViewPro
           />
         </Pane>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Facts about the repository that change what the user sees, without being
+ * errors: an operation stopped in the middle, or filters Commitly never runs.
+ */
+function RepositoryNotices({ repository }: { repository: RepositoryInfo }) {
+  const { t } = useI18n();
+  const { operations, disabledFilters } = repository;
+  if (operations.length === 0 && disabledFilters.length === 0) return null;
+
+  return (
+    <div role="status" className="space-y-1.5 border-b border-line bg-surface px-5 py-2.5 text-sm">
+      {operations.map((operation) => (
+        <p key={operation} className="flex items-start gap-2.5">
+          <GitMerge aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-conflict" />
+          <span>
+            <span className="font-medium text-fg">{t(`repo.operation.${operation}`)}</span>{' '}
+            <span className="text-fg-muted">{t('repo.operationHint')}</span>
+          </span>
+        </p>
+      ))}
+      {disabledFilters.length > 0 ? (
+        <p className="flex items-start gap-2.5">
+          <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-fg-faint" />
+          <span className="text-fg-muted">
+            {t('repo.filtersDisabled', { filters: disabledFilters.join(', ') })}
+          </span>
+        </p>
+      ) : null}
     </div>
   );
 }

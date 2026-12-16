@@ -34,6 +34,16 @@ export const en = {
   'repo.detachedHint': 'HEAD points to commit {commit}, not to a branch.',
   'repo.refresh': 'Refresh repository',
   'repo.refreshed': 'Repository refreshed',
+  'repo.operation.merge': 'A merge is in progress.',
+  'repo.operation.rebase': 'A rebase is in progress.',
+  'repo.operation.applyMailbox': 'Patches are being applied (git am).',
+  'repo.operation.cherryPick': 'A cherry-pick is in progress.',
+  'repo.operation.revert': 'A revert is in progress.',
+  'repo.operation.bisect': 'A bisect is in progress.',
+  'repo.operationHint':
+    'Commitly only reads this repository. Finish or abort the operation with Git.',
+  'repo.filtersDisabled':
+    'For your safety, Commitly does not run the filters defined in this repository’s own configuration ({filters}). Files that use them may appear as modified.',
 
   'workspace.changes': 'Changes',
   'workspace.diff': 'Diff',
@@ -91,6 +101,7 @@ export const en = {
   'error.title': 'This folder could not be opened',
   'error.details': 'Technical details',
   'error.dismiss': 'Dismiss',
+  'error.closedTitle': 'This repository was closed',
   'error.removeRecent': 'Remove from list',
   'error.invalid_path': 'This path cannot be used. Choose a folder on this computer.',
   'error.path_not_found': 'This folder no longer exists. It may have been moved or deleted.',
@@ -101,11 +112,22 @@ export const en = {
     'This is a bare repository: it has no working files to commit. Open a regular clone instead.',
   'error.unsafe_repository':
     'Git refused to open this folder because it belongs to another user. If you trust it, add it to safe.directory in your Git configuration.',
+  'error.worktree_outside_repository':
+    'This repository’s configuration places its working files outside its folder (core.worktree). Commitly does not open it, so that no file outside the repository is read.',
+  'error.unsafe_configuration':
+    'This repository’s configuration declares a filter or protocol that Commitly cannot disable safely. Check the filter and protocol sections of .git/config.',
   'error.git_not_found':
     'Git is not installed or not on your PATH. Install Git, then restart Commitly.',
+  'error.git_version_unsupported':
+    'Commitly needs Git 2.26 or later. Update Git, then restart Commitly.',
   'error.git_timeout': 'Git took too long to respond. Try again.',
   'error.git_failed': 'Git returned an error.',
   'error.output_too_large': 'Git returned more data than Commitly can display.',
+  'error.network_blocked':
+    'Git needed to download data from a remote. Commitly never connects to the network while reading a repository.',
+  'error.repository_unavailable':
+    'This repository is no longer available. It may have been moved or deleted, or it is no longer a Git repository.',
+  'error.no_repository_open': 'No repository is open. Open a repository first.',
   'error.io': 'The file system returned an error.',
   'error.internal': 'Something went wrong inside Commitly.',
   'error.ipc_unavailable':

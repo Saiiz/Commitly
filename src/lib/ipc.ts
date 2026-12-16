@@ -13,10 +13,24 @@ export type HeadState =
   | { kind: 'unborn'; name: string }
   | { kind: 'detached'; commit: string };
 
+/** A multi-step Git operation stopped in the middle (usually on a conflict). */
+export const REPOSITORY_OPERATIONS = [
+  'merge',
+  'rebase',
+  'applyMailbox',
+  'cherryPick',
+  'revert',
+  'bisect',
+] as const;
+export type RepositoryOperation = (typeof REPOSITORY_OPERATIONS)[number];
+
 export interface RepositoryInfo {
   root: string;
   name: string;
   head: HeadState;
+  operations: RepositoryOperation[];
+  /** Filter drivers declared by the repository itself, which Commitly never runs. */
+  disabledFilters: string[];
 }
 
 export const APP_ERROR_CODES = [
@@ -26,10 +40,16 @@ export const APP_ERROR_CODES = [
   'not_a_repository',
   'bare_repository',
   'unsafe_repository',
+  'worktree_outside_repository',
+  'unsafe_configuration',
   'git_not_found',
+  'git_version_unsupported',
   'git_timeout',
   'git_failed',
   'output_too_large',
+  'network_blocked',
+  'repository_unavailable',
+  'no_repository_open',
   'io',
   'internal',
   'ipc_unavailable',
@@ -67,8 +87,27 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
   }
 }
 
+/** Opens the repository containing `path` and makes it the window's repository. */
 export function openRepository(path: string): Promise<Result<RepositoryInfo>> {
   return call<RepositoryInfo>('open_repository', { path });
+}
+
+/** Checks the open repository again. The backend knows which one it is. */
+export function refreshRepository(): Promise<Result<RepositoryInfo>> {
+  return call<RepositoryInfo>('refresh_repository');
+}
+
+/** Errors after which the backend has closed the repository. */
+const CLOSING_ERROR_CODES: readonly AppErrorCode[] = [
+  'repository_unavailable',
+  'worktree_outside_repository',
+  'unsafe_configuration',
+  'unsafe_repository',
+  'no_repository_open',
+];
+
+export function closesRepository(code: AppErrorCode): boolean {
+  return CLOSING_ERROR_CODES.includes(code);
 }
 
 /** Native folder picker. Resolves to `null` when the user cancels. */
