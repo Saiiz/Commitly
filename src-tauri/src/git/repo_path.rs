@@ -174,12 +174,14 @@ mod tests {
             b"-rf",
             b".hidden",
             b"...",
-            b"weird\\name",
             b"caf\xc3\xa9.txt",
             b"bad\xffname",
         ] {
             RepoPath::from_git(raw, false).unwrap();
         }
+        // A backslash is an ordinary character outside Windows.
+        #[cfg(not(windows))]
+        RepoPath::from_git(b"weird\\name", false).unwrap();
         assert!(path(b"untracked/dir/").is_directory());
         assert!(!path(b"file").is_directory());
     }
@@ -243,18 +245,26 @@ mod tests {
             ("tag\u{E0041}".as_bytes(), "tag\\u{E0041}"),
         ];
         for (raw, expected) in cases {
-            assert_eq!(
-                path(raw).display(),
-                ((*expected).to_owned(), true),
-                "{raw:?}"
-            );
+            assert_eq!(escape(raw), ((*expected).to_owned(), true), "{raw:?}");
         }
     }
 
     #[test]
     fn an_escaped_name_never_equals_a_real_one() {
         // A file literally named `a\n` (backslash, n) and one named "a" + LF.
-        assert_ne!(path(b"a\\n").display().0, path(b"a\n").display().0);
-        assert_ne!(path(b"a\\xFF").display().0, path(b"a\xff").display().0);
+        assert_ne!(escape(b"a\\n").0, escape(b"a\n").0);
+        assert_ne!(escape(b"a\\xFF").0, escape(b"a\xff").0);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rejects_names_windows_cannot_have() {
+        for raw in [&b"weird\\name"[..], b"dir/back\\slash", b"a:b", b"dir/c:"] {
+            assert_eq!(
+                RepoPath::from_git(raw, true).unwrap_err().code(),
+                "git_failed",
+                "{raw:?}"
+            );
+        }
     }
 }

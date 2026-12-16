@@ -74,13 +74,20 @@ fn never_fetches_missing_objects_of_a_partial_clone() {
     );
 
     // Opening the partial clone works; reading a missing object fails cleanly.
+    // Git that honours `GIT_NO_LAZY_FETCH` does not even try to fetch it and
+    // only reports the missing object; older Git tries, and the refused
+    // transport stops it.
     let opened = open_repository(client.to_str().unwrap()).unwrap();
     let error = opened
         .git()
         .args(["cat-file", "-p", &blob_a])
         .run()
         .unwrap_err();
-    assert_eq!(error.code(), "network_blocked", "{error}");
+    match error.code() {
+        "network_blocked" => {}
+        "git_failed" => assert!(error.to_string().contains(&blob_a), "{error}"),
+        code => panic!("unexpected {code}: {error}"),
+    }
     assert!(!has_object(&client, &blob_a), "Commitly must never fetch");
 }
 

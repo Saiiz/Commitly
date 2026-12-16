@@ -102,6 +102,13 @@ pub fn setup_command(cwd: &Path, args: &[&str]) -> Command {
             "commit.gpgsign=false",
             "-c",
             "tag.gpgsign=false",
+            // No automatic maintenance: recent Git runs it in the background
+            // after a commit, and it would still be writing to `.git` while
+            // a test checks that a read writes nothing.
+            "-c",
+            "maintenance.auto=false",
+            "-c",
+            "gc.auto=0",
         ])
         .args(args)
         .env("GIT_CONFIG_GLOBAL", null_device())
