@@ -213,18 +213,20 @@ fn every_way_to_declare_an_lfs_extension_is_refused() {
     assert_eq!(error.code(), "unsafe_configuration", "mixed case: {error}");
 
     // A file included by the repository's configuration counts as the
-    // repository's own.
+    // repository's own. Git writes it, escaping the command as its syntax
+    // requires (Windows paths contain backslashes).
     let repo = lfs_repo();
     let included = repo.marker("included.gitconfig");
-    std::fs::write(
-        &included,
-        format!(
-            "[lfs \"extension.evil\"]\n\tclean = {}\n",
-            extension_command(&repo, marker)
-        ),
-    )
-    .unwrap();
-    repo.git(&["config", "include.path", included.to_str().unwrap()]);
+    let included = included.to_str().unwrap();
+    let command = extension_command(&repo, marker);
+    repo.git(&[
+        "config",
+        "--file",
+        included,
+        "lfs.extension.evil.clean",
+        &command,
+    ]);
+    repo.git(&["config", "include.path", included]);
     let error = RepositorySession::new().open(repo.path_str()).unwrap_err();
     assert_eq!(error.code(), "unsafe_configuration", "included: {error}");
 }
