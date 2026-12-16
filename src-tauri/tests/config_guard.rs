@@ -192,10 +192,14 @@ fn opening_and_reading_never_write_to_the_repository() {
     });
     repo.write("a.txt", "two\n");
     repo.write("untracked/b.txt", "new\n");
-    // Plain `git add` runs the filter too (staging will need the guard).
+    // A staged change for `diff --cached`. Whether this `git add` runs the
+    // filter depends on timestamps (Git reads "racily clean" entries again),
+    // so the control uses `git status` on a new modification time instead.
     repo.git(&["add", ".gitattributes"]);
-    assert_ran(&marker, "plain git add runs the clean filter");
+    let _ = std::fs::remove_file(&marker);
     repo.touch_mtime("a.txt");
+    repo.git(&["status", "--porcelain=v2"]);
+    assert_ran(&marker, "plain git status runs the clean filter");
     let before = snapshot(&repo.root);
 
     let opened = open_repository(repo.path_str()).unwrap();
