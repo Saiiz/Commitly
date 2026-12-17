@@ -7,7 +7,8 @@ export default mergeConfig(
   defineConfig({
     test: {
       environment: 'node',
-      include: ['src/**/*.test.ts'],
+      // Component and hook tests opt into a DOM with `// @vitest-environment happy-dom`.
+      include: ['src/**/*.test.{ts,tsx}'],
       restoreMocks: true,
     },
   }),

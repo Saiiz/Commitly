@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { openRepository, pickDirectory } from '@/lib/ipc';
-import type { AppError, RepositoryInfo } from '@/lib/ipc';
+import type { AppError, RepositoryInfo, Result } from '@/lib/ipc';
 import type { KeyValueStore } from '@/lib/storage';
 
 import {
@@ -12,11 +12,14 @@ import {
 } from './recent';
 import type { RecentRepository } from './recent';
 
-export type PendingAction = 'pick' | 'open' | 'refresh';
+export type PendingAction = 'pick' | 'open';
 
 export interface SessionFailure {
-  /** What the user tried to do, so the error can be shown in the right place. */
-  action: PendingAction;
+  /**
+   * What failed, so the error can be shown in the right place. `refresh`: the
+   * backend closed the repository while reading it again.
+   */
+  action: PendingAction | 'refresh';
   error: AppError;
   /** Path that failed to open, when known (used to offer "Remove from list"). */
   path: string | null;
@@ -29,7 +32,10 @@ export interface RepositorySession {
   failure: SessionFailure | null;
   pickAndOpen: (dialogTitle: string) => Promise<boolean>;
   open: (path: string) => Promise<boolean>;
-  refresh: () => Promise<boolean>;
+  /** Takes the repository as revalidated by a later read (same root only). */
+  update: (info: RepositoryInfo) => void;
+  /** The backend closed the repository after `error`. */
+  close: (root: string, error: AppError) => void;
   removeRecent: (path: string) => void;
   dismissFailure: () => void;
 }
@@ -46,31 +52,48 @@ export function useRepositorySession(store: KeyValueStore): RepositorySession {
     saveRecentRepositories(store, recent);
   }, [store, recent]);
 
-  const load = useCallback(async (path: string, action: PendingAction): Promise<boolean> => {
-    const id = ++requestId.current;
-    setPending(action);
-    setFailure(null);
-    const result = await openRepository(path);
-    if (id !== requestId.current) return false;
-    setPending(null);
-    if (!result.ok) {
-      setFailure({ action, error: result.error, path });
-      return false;
-    }
-    const info = result.value;
-    setRepository(info);
-    setRecent((list) =>
-      addRecentRepository(list, { path: info.root, name: info.name, lastOpenedAt: Date.now() }),
-    );
-    return true;
+  const load = useCallback(
+    async (
+      action: PendingAction,
+      path: string,
+      request: () => Promise<Result<RepositoryInfo>>,
+    ): Promise<boolean> => {
+      const id = ++requestId.current;
+      setPending(action);
+      setFailure(null);
+      const result = await request();
+      if (id !== requestId.current) return false;
+      setPending(null);
+      if (!result.ok) {
+        // A failed open keeps the current repository.
+        setFailure({ action, error: result.error, path });
+        return false;
+      }
+      const info = result.value;
+      setRepository(info);
+      setRecent((list) =>
+        addRecentRepository(list, { path: info.root, name: info.name, lastOpenedAt: Date.now() }),
+      );
+      return true;
+    },
+    [],
+  );
+
+  const open = useCallback(
+    (path: string) => load('open', path, () => openRepository(path)),
+    [load],
+  );
+
+  const update = useCallback((info: RepositoryInfo) => {
+    setRepository((current) => (current?.root === info.root ? info : current));
   }, []);
 
-  const open = useCallback((path: string) => load(path, 'open'), [load]);
-
-  const refresh = useCallback(
-    () => (repository ? load(repository.root, 'refresh') : Promise.resolve(false)),
-    [load, repository],
-  );
+  // Callers pass results for the current repository only (stale ones are
+  // dropped before), so the failure always describes the closed repository.
+  const close = useCallback((root: string, error: AppError) => {
+    setRepository((current) => (current?.root === root ? null : current));
+    setFailure({ action: 'refresh', error, path: root });
+  }, []);
 
   const pickAndOpen = useCallback(
     async (dialogTitle: string) => {
@@ -81,9 +104,9 @@ export function useRepositorySession(store: KeyValueStore): RepositorySession {
         setFailure({ action: 'pick', error: picked.error, path: null });
         return false;
       }
-      return picked.value === null ? false : load(picked.value, 'open');
+      return picked.value === null ? false : open(picked.value);
     },
-    [load],
+    [open],
   );
 
   const removeRecent = useCallback((path: string) => {
@@ -102,7 +125,8 @@ export function useRepositorySession(store: KeyValueStore): RepositorySession {
     failure,
     pickAndOpen,
     open,
-    refresh,
+    update,
+    close,
     removeRecent,
     dismissFailure,
   };

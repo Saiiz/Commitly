@@ -30,8 +30,9 @@ export function RepositoriesView({
   onOpenRecent,
 }: RepositoriesViewProps) {
   const { t } = useI18n();
-  const { failure, pending, recent } = session;
-  const visibleFailure = failure?.action === 'refresh' ? null : failure;
+  const { failure, pending, recent, repository } = session;
+  // Refresh failures are shown in the workspace, unless they closed the repository.
+  const visibleFailure = failure?.action === 'refresh' && repository ? null : failure;
   const failedRecent = visibleFailure?.path
     ? recent.find((entry) => entry.path === visibleFailure.path)
     : undefined;
@@ -72,7 +73,9 @@ export function RepositoriesView({
             <div className="mt-6 grid grid-cols-[48px_minmax(0,1fr)]">
               <span aria-hidden="true" />
               <InlineAlert
-                title={t('error.title')}
+                title={
+                  visibleFailure.action === 'refresh' ? t('error.closedTitle') : t('error.title')
+                }
                 description={t(`error.${visibleFailure.error.code}`)}
                 details={visibleFailure.error.message}
                 detailsLabel={t('error.details')}

@@ -2,8 +2,8 @@
 
 mod common;
 
-use commitly_lib::git::repository::{open, HeadState};
-use common::{run_git, TempRepo};
+use commitly_lib::git::repository::{open, HeadState, RepositoryOperation};
+use common::{file_url, run_git, TempRepo};
 
 #[test]
 fn opens_a_repository_with_commits() {
@@ -149,7 +149,7 @@ fn a_path_that_looks_like_an_option_is_just_a_path() {
 #[cfg(unix)]
 #[test]
 fn never_runs_a_malicious_fsmonitor_hook_from_repository_config() {
-    use commitly_lib::git::runner::Git;
+    use commitly_lib::session::RepositorySession;
 
     let repo = TempRepo::init("main");
     let marker = repo.root.parent().unwrap().join("fsmonitor-ran");
@@ -165,13 +165,168 @@ fn never_runs_a_malicious_fsmonitor_hook_from_repository_config() {
     assert!(marker.exists(), "control: plain git status runs the hook");
     std::fs::remove_file(&marker).unwrap();
 
-    open(repo.path_str()).unwrap();
-    Git::new(&repo.root)
-        .args(["status", "--porcelain=v2", "-z"])
-        .run()
-        .unwrap();
+    // The status read the interface uses: status plus both count commands.
+    let session = RepositorySession::new();
+    session.open(repo.path_str()).unwrap();
+    session.read_status().unwrap();
     assert!(
         !marker.exists(),
         "core.fsmonitor must never run through Commitly"
+    );
+}
+
+#[test]
+fn rejects_a_worktree_configured_outside_the_folder() {
+    let repo = TempRepo::init("main");
+    let outside = repo.marker("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("secret.txt"), "not part of the repository\n").unwrap();
+    repo.git(&["config", "core.worktree", outside.to_str().unwrap()]);
+
+    let error = open(repo.path_str()).unwrap_err();
+    assert_eq!(error.code(), "worktree_outside_repository", "{error}");
+}
+
+#[test]
+fn rejects_a_worktree_redirected_to_a_parent_folder() {
+    // The folder received from someone else sits inside the user's files, and
+    // its configuration claims that parent folder as the working tree.
+    let home = TempRepo::init("unused");
+    let parent = home.marker("home");
+    let evil = parent.join("Downloads").join("evil");
+    std::fs::create_dir_all(&evil).unwrap();
+    run_git(&evil, &["init", "-q", "-b", "main"]);
+    run_git(
+        &evil,
+        &["config", "core.worktree", parent.to_str().unwrap()],
+    );
+
+    let error = open(evil.to_str().unwrap()).unwrap_err();
+    assert_eq!(error.code(), "worktree_outside_repository", "{error}");
+}
+
+#[test]
+fn opens_a_linked_worktree() {
+    let repo = TempRepo::init("main");
+    repo.write("a.txt", "1\n");
+    repo.commit_all("init");
+    let linked = repo.marker("linked");
+    repo.git(&[
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "feature",
+        linked.to_str().unwrap(),
+    ]);
+
+    let info = open(linked.to_str().unwrap()).unwrap();
+    assert_eq!(info.root, linked.to_str().unwrap());
+    assert_eq!(
+        info.head,
+        HeadState::Branch {
+            name: "feature".into()
+        }
+    );
+}
+
+#[test]
+fn opens_a_submodule() {
+    // Git sets `core.worktree` in a submodule's Git directory: this is the
+    // legitimate case the worktree check must keep accepting.
+    let library = TempRepo::init_in("library", "main");
+    library.write("lib.txt", "1\n");
+    library.commit_all("init");
+    let app = TempRepo::init_in("app", "main");
+    app.git(&[
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        "-q",
+        &file_url(&library.root),
+        "vendor/library",
+    ]);
+    app.commit_all("add submodule");
+    let submodule = app.root.join("vendor").join("library");
+
+    let info = open(submodule.to_str().unwrap()).unwrap();
+    assert_eq!(
+        info.root,
+        dunce::canonicalize(&submodule).unwrap().to_str().unwrap()
+    );
+    let info = open(app.path_str()).unwrap();
+    assert_eq!(info.root, app.path_str());
+}
+
+/// `main` and `other` both change the same line of `a.txt`.
+fn repo_with_conflicting_branches() -> TempRepo {
+    let repo = TempRepo::init("main");
+    repo.write("a.txt", "base\n");
+    repo.commit_all("base");
+    repo.git(&["checkout", "-q", "-b", "other"]);
+    repo.write("a.txt", "other\n");
+    repo.commit_all("other");
+    repo.git(&["checkout", "-q", "main"]);
+    repo.write("a.txt", "main\n");
+    repo.commit_all("main");
+    repo
+}
+
+#[test]
+fn reports_no_operation_in_a_quiet_repository() {
+    let repo = repo_with_conflicting_branches();
+    assert!(open(repo.path_str()).unwrap().operations.is_empty());
+}
+
+#[test]
+fn detects_a_merge_in_progress() {
+    let repo = repo_with_conflicting_branches();
+    assert!(!repo.git_may_fail(&["merge", "-q", "other"]));
+    assert_eq!(
+        open(repo.path_str()).unwrap().operations,
+        [RepositoryOperation::Merge]
+    );
+}
+
+#[test]
+fn detects_a_rebase_in_progress() {
+    let repo = repo_with_conflicting_branches();
+    assert!(!repo.git_may_fail(&["rebase", "-q", "other"]));
+    let info = open(repo.path_str()).unwrap();
+    assert_eq!(info.operations, [RepositoryOperation::Rebase]);
+    // A stopped rebase detaches HEAD; this is still a normal state.
+    assert!(matches!(info.head, HeadState::Detached { .. }));
+}
+
+#[test]
+fn detects_a_cherry_pick_in_progress() {
+    let repo = repo_with_conflicting_branches();
+    assert!(!repo.git_may_fail(&["cherry-pick", "other"]));
+    assert_eq!(
+        open(repo.path_str()).unwrap().operations,
+        [RepositoryOperation::CherryPick]
+    );
+}
+
+#[test]
+fn detects_a_revert_in_progress() {
+    let repo = repo_with_conflicting_branches();
+    repo.write("a.txt", "later\n");
+    repo.commit_all("later");
+    assert!(!repo.git_may_fail(&["revert", "--no-edit", "HEAD~1"]));
+    assert_eq!(
+        open(repo.path_str()).unwrap().operations,
+        [RepositoryOperation::Revert]
+    );
+}
+
+#[test]
+fn detects_a_bisect_in_progress() {
+    let repo = repo_with_conflicting_branches();
+    repo.git(&["bisect", "start"]);
+    assert_eq!(
+        open(repo.path_str()).unwrap().operations,
+        [RepositoryOperation::Bisect]
     );
 }

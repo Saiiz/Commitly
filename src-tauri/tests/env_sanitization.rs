@@ -3,8 +3,7 @@
 
 mod common;
 
-use commitly_lib::git::repository::{open, HeadState};
-use commitly_lib::git::runner::Git;
+use commitly_lib::git::repository::{open, open_repository, HeadState};
 use common::TempRepo;
 
 #[test]
@@ -26,7 +25,9 @@ fn inherited_git_variables_cannot_redirect_git() {
         }
     );
 
-    let git_dir = Git::new(&target.root)
+    let git_dir = open_repository(target.path_str())
+        .unwrap()
+        .git()
         .args(["rev-parse", "--git-dir"])
         .run()
         .unwrap()
